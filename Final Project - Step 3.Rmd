@@ -1,0 +1,345 @@
+---
+title: "Final Project - Step 3"
+author: "Brandon Wong II"
+date: "2025-05-27"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
+
+library(readxl)
+library(readr)
+library(dplyr)
+library(tidyr)
+library(reshape2)
+library(tidyverse)
+library(ggplot2)
+library(corrplot)
+library(patchwork)
+library(car)
+library(pROC)
+library(knitr)
+library(broom)
+library(MASS) 
+```
+
+# Abstract
+
+The process of wine-making has many factors that go into creating a well-made final product. In modern wine-making, taking into account the chemical properties of a wine is crucial before it is bottled for sale. The measuring of different chemical compounds during the fermentation process can lead to conclusions about a wine’s acidity, colour, and quality prior to tasting. It may also have indications if a wine is acceptable for consumption or if there was a mistake with the fermentation process that led to spoilage or oxidation. We researched three aspects of wine: what affects the pH level of wine, the residual sugars and acidity difference between different colours of wine, and which chemical variables affect the quality of wine. Our findings found that certain acidic compounds both naturally and additive can result in a more acidic wine. These differences in acidity, likewise, are reflected in the colour of a wine with white wine being more acidic while containing more sugar. Lastly, the most important variables that determine the quality of a wine are its residual sugar, density, and volatile acidity. \newline
+
+
+# Introduction
+
+The dataset we chose is the *Wine Quality* dataset on the UC Irvine Machine Learning Repository (UCI Machine Learning Repository, n.d.). The provided dataset is split between two files: Red Vinho Verde Wine and White Vinho Verde Wine. We combined the two datasets together and created a new categorical variable for the colour of the wine aptly named `color`. Furthermore, we simplified one of the variables provided, `alcohol`, into a categorical variable by converting alcohol percentage into a rating of “low”, “medium”, and “high” alcohol content. This was achieved by comparing the quartiles of the combined datasets and comparing them to an Alcohol Content chart provided by *Wine Folly* (Alcohol Content in Wine and Other Drinks (Infographic) | Wine Folly, n.d.). Aside from `alcohol` and `color`, there are eleven other quantitative variables all regarding different aspects of the winemaking process. **fixed acidity** corresponds to the set of low volatility organic acids in a wine. This would be malic, lactic, tartaric, or citric acids. **volatile acidity** refers to the set of short chain organic acids that can be extracted from the wine sample by distillation. Excessive amounts of volatile acidity are associated with unhealthy grapes, poor hygiene in the winery, oxidation, etc. **citric acid** is a commonly used acid supplement used during the fermentation process to help boost the acidity of wine. **residual sugar** is the sugar left in the wine after alcoholic fermentation is complete. More sugar leads to a sweeter wine. The **chlorides** refers to the natural mineral that occurs in food, chlorides. This is a main dietary source of sodium chloride and in regards to wine, higher levels of chlorides mean a saltier wine which may or may not detract from the overall taste. **free sulphur dioxide** correlates to the available sulphur dioxide in wine. This compound protects against oxidation and microbial spoilage and is recorded in parts per million (ppm). **total sulphur dioxide** on the other hand is all sulphur dioxide present in the wine, this means sulphur dioxide that is chemically bound like aldehydes, pigments, and sugars as well as free sulphur dioxide. It is also a regulated substance by the U.S. Alcohol and Tobacco Tax and Trade Bureau, allowing a maximum of 350ppm per bottle of wine. **density** in wine is the mass per unit volume of wine. A wine with higher density would have a higher concentration of aromas and flavours and is more desirable in younger wines which our dataset consists of. **pH** refers to the pH scale in which the acidity of wine will be measured. Wine generally ranges from a pH level of 2.6 to 4.5 and can determine which type of wine it is (Understanding Acidity in Wine | Wine Folly, n.d.). **sulphates** actually refers to Sulfites in wine. This was incorrectly written into the dataset by the original author. **Sulfites** are a chemical compound in wine used to improve the appearance, taste, and shelf life of a wine. Generally, white wine has more sulfites than red wines. Finally, the **quality** variable was a subjective list rating wine from a scale of 1 to 10 with 10 being the best rating. \newline
+
+After initial observations and some exploratory data analysis, some key questions (and our hypotheses) arose from our findings:
+
+
+## Research Questions
+
+**Question 1: ** Does fixed acidity, volatile acidity, citric acid, and residual sugar have an effect on the pH level of the wine?
+
+**Question 2: ** Do pH and residual sugar levels differ between red and white wines?
+
+**Question 3: ** What variables of our Wine Quality Dataset best predict a wine's quality?
+
+
+## Hypotheses
+
+**Hypothesis 1: ** \newline
+**$H_0$**: High fixed acidity, citric acid, residual sugar, and low volatile acidity levels result in lower pH wine. \newline
+\newline
+**$H_1$**: High fixed acidity, citric acid, residual sugar levels, and low volatile acidity levels do not result in lower pH wine. \newline
+
+**Hypothesis 2: ** \newline
+**$H_0$**: The quality of a wine cannot be determined by its residual sugar and pH levels. \newline
+\newline
+**$H_1$**: The quality of a wine is determined by its residual sugar and pH levels. \newline
+
+**Hypothesis 3: ** \newline
+**$H_0$**: None of the variables significantly predict a wine's quality. \newline
+\newline
+**$H_1$**: At least one of the variables significantly predict a wine's quality. \newline
+
+# Data Processing
+
+Our dataset was originally two different datasets, one of the Red Vinho Verde wines and the other of the White Vinho Verde wines. As such, to better understand the differences between the colors of the wine and just wine in general (with no regards to specific color) we introduced a new variable to each dataset, `color`, which labelled all the white wines as "white" and all the red wines as "red." We then merged these datasets into one by using bind_rows and got our final merged dataset `wine_quality.` Next, we checked for missing values in our dataset, in which we found that there were none, and as such we did not need to remove any observations with missing values. The next thing we did was change our alcohol variable into a categorical with 3 levels, "low," "medium," and "high." To do this, we used the quantiles to decide what values were in each level, so for values less than the first quantile, they were placed in the "low" level, values between the first and third quantile were placed in the "medium" level, and values above the third quantile were placed in the "high" level. 
+
+```{r, echo = FALSE}
+winequality_red <- read_delim("winequality-red.csv", 
+    delim = ";", escape_double = FALSE, trim_ws = TRUE, show_col_types = FALSE)
+winequality_red$color = "red"
+
+winequality_white <- read_delim("winequality-white.csv", 
+    delim = ";", escape_double = FALSE, trim_ws = TRUE, show_col_types = FALSE)
+winequality_white$color = "white"
+
+combined_wine_quality <- bind_rows(winequality_red, winequality_white)
+
+# Creating Categorical Variable out of Alcohol Percentage and Dropping Missing Values
+wine_quality <- combined_wine_quality %>%
+  drop_na() %>%
+  mutate(
+    color = as.factor(color),
+    alcohol = cut(alcohol,
+                       breaks = c(7.99, 9.5, 11.3, 14.91),
+                       labels = c("Low", "Medium", "High")),
+    alcohol = as.factor(alcohol))
+
+write.csv(wine_quality,'winequality.csv')
+```
+
+# Modeling Process
+
+Our modeling strategy was driven by the structure of our research questions, the nature of the variables involved, and the goal of drawing meaningful conclusions. 
+
+### **Question 1**: Does `fixed acidity`, `volatile acidity`, `citric acid`, and `residual sugar` have an effect on the `pH` level of the wine? \newline
+
+For question 1, we selected Multiple Linear Regression, as the goal of this question is to assess how a set of continuous explanatory variables influences a single continuous response variable. After the linear model was created, we needed to visualize its accuracy as well as confirm it. To do this, each variable was put in a scatterplot against the `pH` to illuminate the effect of each of these factors. To verify that we meet the assumptions of a linear model, a correlation heatmap was used to see if there is any multicollinearity amongst the variables; a residuals vs. fitted values plot was used to check the constant variance of residuals; and lastly, a q-q residuals graph was plotted to check normality of residuals. \newline
+
+### **Question 2**: How do `pH` and `residual sugar` levels differ between red and white wines? \newline
+
+For question 2, the modeling process was very simple. First we created two boxplots to visualize `pH` and `residual sugar` levels by `color`. From this we were able to visually see the difference across red and white wines for pH and residual sugar levels. We next checked the normality of our data. Based on the results, we ran a Mann-Whitney U test in order to confirm our interpretations from the boxplots and decide if there actually is a statistically significant difference in pH and residual sugar levels across wine colors.  \newline
+
+### **Question 3**: What variables of our Wine Quality Dataset best predict a wine's quality? \newline
+
+For question 3, we selected an Ordinal Logistic Regression model since our response variable, quality, is ordinal in nature. This allowed us to evaluate the effect of multiple predictors on the likelihood of a wine being rated at different quality levels. Final model selection was guided by the Bayesian Information Criterion (BIC), helping to identify the most significant set of variables. To assess model fit, we utilized McFadden’s R², which provided insight into the explanatory power of the chosen predictors from our final model. \newline
+
+# Results and Interpretation
+
+## Research Question 1
+
+**Question 1: ** Does `fixed acidity`, `volatile acidity`, `citric acid`, and `residual sugar` have an effect on the `pH` level of the wine? \newline
+
+**Hypothesis 1: ** \newline
+**$H_0$**: Fixed acidity, Citric acid, Residual sugar, and volatile acidity levels result do have a considerable effect on a wine's pH level. \newline
+\newline
+**$H_1$**: Fixed acidity, Citric acid, Residual sugar, and volatile acidity levels result do not have a considerable effect on a wine's pH level. \newline
+
+To determine whether this was a valid question, we looked at the correlation between each of these independent variables with our dependent variable pH (*Figure 1A*). What this told us is that there is some correlation between these variables and pH and as such we were able to move forward with our analysis. This correlation matrix also showed some correlation amongst each of the independent variables as well, however, since the correlation was relatively small (less than 0.5) we decided to ignore it and say our assumption of independence was met.  \newline
+
+Now, to determine an answer to this research question, we ran a simple lm on these variables with pH as the dependent variable. The results of this can be found in *Figure 1B*. From this, we found that the four `fixed acidity`, `volatile acidity`, `citric acid`, and `residual sugar` variables do have some statistically significant effect on the `pH` level since all of the p-values were significantly less than 0.05. This means that we accept our null hypothesis. To further illustrate the result *Figure 1B* shows, we plotted each of the variables against pH in *Figures C-F.* By looking at this, we can see that `fixed acidity`, `citric acid`, and `residual sugar` have a negative effect on `pH` while `volatile acidity` has a positive effect which matches what Figure 1B says. \newline 
+
+To confirm our chosen model met the necessary assumptions for linear regression, we looked at the diagnostic plots. *Figure 1G* plots the residuals vs. fitted values, which checks the constant variance and linearity assumptions. Looking at the red line, we can see that it has some curvature, especially at the ends, which suggests that our assumptions for linearity and constant variance are not fully satisfied. *Figure 1H* is the Q-Q normal plot which checks the normality assumption. From *Figure 1H* we can see that most of our points follow the normality line aside from some deviation at the tails. However, since our dataset is very large (6000+ observations), we can say that our residuals are approximately normal and that this assumption is met.   
+
+```{r, echo = FALSE, fig.align='center', fig.width=7}
+cor_matrix_q1 <- cor(wine_quality %>% dplyr::select(`fixed acidity`, `volatile acidity`, `citric acid`, `residual sugar`, pH))
+corrplot(cor_matrix_q1, method = "number", type = "upper", tl.cex = 0.5, tl.srt = 40, tl.col = "black", title = "Correlation Matrix between Variables", cex.main = 1, mar = c(1,0,2,0))
+```
+*Figure 1A: Correlation Matrix between Variables*
+
+```{r, echo = FALSE}
+model_q1 <- lm(pH ~ `fixed acidity` + `volatile acidity` + `citric acid` + `residual sugar`, data = wine_quality)
+
+tidymodel1 <- tidy(model_q1) %>%
+  mutate(
+    estimate = round(estimate, 4),
+    std.error = round(std.error, 4),
+    statistic = round(statistic, 3),
+    p.value = format.pval(p.value, digits = 3, eps = .001, scientific = TRUE)
+  )
+
+kable(tidymodel1)
+```
+*($R^2$ = 0.2369 and $R^2_{adj}$ = 0.2364)* \newline
+*Figure 1B: Linear Regression Results Predicting Wine pH from Acidity and Sugar Variables*
+
+```{r, echo = FALSE, out.width = '100%'}
+# pH vs Volatile Acidity
+plot1 <- ggplot(wine_quality, aes(x = `volatile acidity`, y = pH)) +
+  geom_point(alpha = 0.5) +
+  geom_smooth(method = "lm") +
+  labs(title = "pH vs Volatile Acidity")
+
+# pH vs Citric Acidity
+plot2 <- ggplot(wine_quality, aes(x = `citric acid`, y = pH)) +
+  geom_point(alpha = 0.5) +
+  geom_smooth(method = "lm") +
+  labs(title = "pH vs Citric Acid")
+
+# pH vs Residual Sugar
+plot3 <- ggplot(wine_quality, aes(x = `residual sugar`, y = pH)) +
+  geom_point(alpha = 0.5) +
+  geom_smooth(method = "lm") +
+  labs(title = "pH vs Residual Sugar")
+
+# pH vs Fixed Acidity
+plot4 <- ggplot(wine_quality, aes(x = `fixed acidity`, y = pH)) +
+  geom_point(alpha = 0.5) +
+  geom_smooth(method = "lm") +
+  labs(title = "pH vs Fixed Acidity")
+
+(plot1 | plot2) / (plot3 | plot4)
+```
+*Figure 1C: pH vs. Volatile Acidity (top-left)* | *Figure 1D: pH vs. Citric Acid (top-right)* \newline 
+*Figure 1E: pH vs. Residual Sugar (bottom-left)* | *Figure 1F: pH vs Fixed Acidity (bottom-right)*  \newline
+
+
+```{r, echo = FALSE, out.width = '80%'}
+par(mfrow = c(1, 2))
+
+plot(model_q1, which = 1)
+title("Residuals vs Fitted", line = 2.5)
+
+plot(model_q1, which = 2)
+title("Normal Q-Q", line = 2.5)
+```
+\newline
+*Figure 1G: Residuals vs. Fitted* | *Figure 1H: Normal Q-Q* \newline
+
+## Research Question 2
+
+**Question 2: ** Do `pH` and `residual sugar` levels differ between red and white wines? \newline
+
+**Hypothesis 2: ** \newline
+**$H_0$**:  Red wines and white wines have the same pH and residual sugar levels. \newline
+\newline
+**$H_1$**: Red wines and white wines have different pH and residual sugar levels. \newline
+
+To answer this question, we first plotted the boxplots of pH and residual sugar levels by wine color which can be seen in *Figure 2A* and *Figure 2B.* From these we were able to visual see that there likely is some difference in pH and residual sugar levels between red and white wines. Specifically we can see that pH levels in red wines are higher than in white wines and residual sugar levels in red wines are lower than in white wines. \newline
+
+To confirm these results using statistical methods, we first checked the normality assumption by conducting Shapiro-Wilk tests on a random sample of residual sugar and pH levels for both red and white wines. The results for these tests, found in *Figure 2C*, reveal that our data is not in fact normally distributed with high confidence (very low p-values). As such, instead of performing a t-test to confirm our results, we ran a Mann-Whitney U test, which is a non-parametrical statistical test used to compare two different samples of non-normally distributed data. The results for this test, found in *Figure 2D*, reveal to us that there is in fact some statistically significant difference in pH and residual sugar levels between red and white wines since the p-values are less than 0.05. As such we will reject our null hypothesis and conclude that red and white wines do have different pH and residual sugar levels. Since we have concluded this, we can also go further and say that our boxplots likely do reflect what this difference is, that white wines have lower pH and higher residual sugar levels than red wines. \newline
+
+
+```{r, echo = FALSE, out.width = '80%'}
+p1 <- ggplot(wine_quality, aes(x=color, y=pH, fill=color)) +
+  geom_boxplot() +
+  labs(title="pH Levels by Wine Color", x="Color", y="pH")
+
+# Residual sugar by wine color
+p2 <- ggplot(wine_quality, aes(x=color, y=`residual sugar`, fill=color)) +
+  geom_boxplot() +
+  labs(title="Residual Sugar by Wine Color", x="Color", y="Residual Sugar")
+
+# Display side by side
+p1 + p2
+```
+\newline
+*Figure 2A: pH Levels by Wine Color (left)* | *Figure 2B: Residual Sugar by Wine Color (right)* \newline
+
+```{r, echo = FALSE}
+set.seed(692025)
+
+red_sugar_sample <- sample(wine_quality$`residual sugar`[wine_quality$color == "red"], 1500)
+white_sugar_sample <- sample(wine_quality$`residual sugar`[wine_quality$color == "white"], 4500)
+
+red_ph_sample <- sample(wine_quality$pH[wine_quality$color == "red"], 1500)
+white_ph_sample <- sample(wine_quality$pH[wine_quality$color == "white"], 4500)
+
+
+shapiro_red_sugar <- shapiro.test(red_sugar_sample)
+shapiro_white_sugar <- shapiro.test(white_sugar_sample)
+
+shapiro_red_ph <- shapiro.test(red_ph_sample)
+shapiro_white_ph <- shapiro.test(white_ph_sample)
+
+
+shapiro_results <- data.frame(
+  Variable = c("Residual Sugar", "Residual Sugar", "pH", "pH"),
+  Wine_Type = c("Red", "White", "Red", "White"),
+  W_Statistic = round(c(shapiro_red_sugar$statistic,
+                        shapiro_white_sugar$statistic,
+                        shapiro_red_ph$statistic,
+                        shapiro_white_ph$statistic), 5),
+  P_Value = format.pval(c(shapiro_red_sugar$p.value,
+                          shapiro_white_sugar$p.value,
+                          shapiro_red_ph$p.value,
+                          shapiro_white_ph$p.value), digits = 5, eps = .00001)
+)
+
+kable(shapiro_results)
+```
+*Figure 2C: Shapiro-Wilk Test for Normality Results*
+
+
+```{r, echo = FALSE}
+mw_test_ph <- wilcox.test(pH ~ color, data = wine_quality, exact = FALSE)
+mw_test_sugar <- wilcox.test(`residual sugar` ~ color, data = wine_quality, exact = FALSE)
+
+median_red_ph <- median(wine_quality$pH[wine_quality$color == "red"])
+median_white_ph <- median(wine_quality$pH[wine_quality$color == "white"])
+
+median_red_sugar <- median(wine_quality$`residual sugar`[wine_quality$color == "red"])
+median_white_sugar <- median(wine_quality$`residual sugar`[wine_quality$color == "white"])
+
+mw_table_df <- data.frame(
+  Var_Name = c("pH", "Residual Sugar"),
+  MedianR = c(round(median_red_ph, 3), round(median_red_sugar, 3)),
+  MedianW = c(round(median_white_ph, 3), round(median_white_sugar, 3)),
+  W_Statistic = c(mw_test_ph$statistic, mw_test_sugar$statistic),
+  P_Value = c(
+    format.pval(mw_test_ph$p.value, digits = 3, eps = .001),
+    format.pval(mw_test_sugar$p.value, digits = 3, eps = .001)
+  ),
+  stringsAsFactors = FALSE
+)
+
+kable(mw_table_df)
+```
+*Figure 2D: Mann-Whitney U Test Results for pH and Residual Sugar by Wine Color* \newline 
+
+## Research Question 3
+
+**Question 3: ** What variables of our Wine Quality Dataset best predict a wine's quality? \newline
+
+**Hypothesis 3: **  \newline
+**$H_0$**: None of the variables significantly predict a wine's quality \newline
+\newline
+**$H_1$**: At least one of the variables significantly predict a wine's quality. \newline
+
+For this question, we fit an ordinal logistical regression model since our dependent variable, wine quality, is an ordered ordinal variable and not a continuous one. We then used stepwise regression based on the Bayesian Information Criterion (BIC) in order to determine what subset of predictors best predict this wine quality. \newline
+
+What this yielded was a final model that selected several statistically significant variables, all of which having a p-value smaller than 0.05. As such, this gave us strong evidence against our null hypothesis and therefore, we reject our null hypothesis and conclude that there are at least some variables in our dataset that significantly predict a wine's quality.  \newline
+
+Our results show that the following predictors had a positive relationship with wine quality: alcohol (especially at higher levels), sulphates, residual sugar, fixed acidity, pH, and free sulfur dioxide. What this tells us is that an increase in these predictors is associated with higher wine quality ratings, holding other variables constant. Where as, predictors such as volatile acidity, density, total sulfur dioxide, and being a white wine (colorwhite) had a negative relationship with wine quality, meaning increases in these predictors (or being a white wine) will correspond to lower wine quality ratings. \newline
+
+While all the predictors mentioned above were statistically significant, two of them stand out, particularly the predictors: residual sugar and density. Both of these have very large t-values and as a result very low p-values, indicating that these predictors have a very strong association with a wines quality and should be kept in further analyses. Additionally, our alcohol variable was split into 3 categories (low, medium, high) and the resulting coefficients for the Medium and High levels are both positive and statistically significant, meaning that higher alcohol content is positively associated with wine quality. \newline
+
+
+```{r, echo = FALSE, cache = TRUE}
+wine_quality$quality <- factor(wine_quality$quality, ordered = TRUE)
+
+full_polr <- polr(quality ~ `fixed acidity` + `volatile acidity` + `citric acid` +
+                    `residual sugar` + chlorides + `free sulfur dioxide` +
+                    `total sulfur dioxide` + density + pH + sulphates +
+                    alcohol + color, data = wine_quality, Hess = TRUE)
+
+null_polr <- polr(quality ~ 1, data = wine_quality, Hess = TRUE)
+
+final_polr <- stepAIC(null_polr, scope = list(upper = full_polr), direction = "forward", k = log(nrow(wine_quality)), trace = FALSE)
+
+summary_polr <- coef(summary(final_polr))
+
+summary_polr_df <- as.data.frame(summary_polr)
+summary_polr_df$p.value <- 2 * (1 - pnorm(abs(summary_polr_df$`t value`)))
+
+kable(summary_polr_df)
+
+ll_null <- logLik(null_polr)
+ll_model <- logLik(final_polr)
+
+# McFadden's R^2 Value
+pseudo_r2 <- 1 - (as.numeric(ll_model) / as.numeric(ll_null))
+```
+*McFadden's $R^2$ Value: 0.1405* \newline
+*Figure 3A: Final Model Coefficients Selected by BIC* \newline
+
+
+
+# Conclusion and Recommendations
+
+### Research Question 1:
+
+Our research first explored the question of whether or not `fixed acidity`, `volatile acidity`, `citric acid`, and `residual sugar` have an effect on the `pH` level of wine. After running a linear regression model on these variables and pH as well as looking at the different plots of these variables across pH, we found statistically significant evidence that these variables do in fact have some effect on a wine's pH level. What this tells us is that some of the variables lower the overall pH level of a wine, which may not be desirable to the overall quality of the wine and in some cases indicate spoilage. It is also to be noted that our model yielded very low $R^2$ and $R^2_{adj}$ values, specifically values of 0.2369 and 0.2364, which tells us that only about 23% of the variation in pH level can be explained by these variables. What this suggests is that there are actually other factors that contribute to a wine's pH level and further analysis might prove useful for finding variables that better predict a wine's pH level. But in our case, we only needed to find whether these variables had an effect, so our linear model was sufficient for answering this question.  \newline
+
+### Research Question 2
+
+Our next research question posed the question of whether pH and residual sugar levels differ between wine colors. We wanted to see whether or not red or white wines were more acidic or sweeter than another or whether they were the same. We hypothesized that red and white wines do have the same pH and residual sugar levels. What we found is that there is a statistically significant difference in pH and residual sugar levels in red and white wines. Particularly, the difference is that white wines have a lower pH value and higher residual sugar than red wines. What this means is white wines is a sweeter product than red wine, while red wine typically closer to a neutral acidity and less sugar meaning the product is more aromatic.  \newline
+
+### Research Question 3
+
+The last research question we addressed was trying to find which variables in our dataset best predict a wines quality. Do people prefer sweeter wines? (higher residual sugars), do people prefer a more acidic wine? (lower pH values), does alcohol content make a difference in wine preference?, etc. Our null hypothesis for this question was that none of the variables significantly predict a wines quality, which we did not believe to be the case, so our ultimate goal was to see if our analysis rejected this null hypothesis to say that at least one of the these predictors predict a wine's quality. What our analysis find is that there are in fact some variables that statistically significantly predict a wine's quality. In particular, the predictors: residual sugar (positively association), density (negative association), and volatile acidity (negative association) have very large t-values and as such very small p-values, indicating a very strong association between them and a wines quality. From this we can say that, wines with higher sugar levels, lower density levels and lower volatile acidity levels will result in the best quality wines. It is to be noted that we have calculated McFadden's $R^2$ Value of 0.1405. While this $R^2$ is small, it is still acceptable for Oridinal Logistic Regression. However, for future analysis, it might be worth considering other independent variables and their effects on a wines quality, particular an "age" variable as wine tend to be better the longer it ages. \newline
+
+
+Despite these results, our analysis has several drawbacks to it. One major drawback is that our `quality` variable was more of an ordinal variable than continuous, as many of our values fall into mid-range wine ratings of 5-7, with very few falling outside these ranges. What this meant is that we had to treat our quality variable as ordinal and not continuous. As such, we needed to use an Ordinal Logistic Regression model which is slightly outside the scope of this class, meaning we could not test the assumptions of this model making it so our resulting model could be entirely inaccurate. However –if we assume that all is ideal– we have enough evidence to reject our null hypothesis and say that there are variables that significantly predict a wine's quality. Recommendations for future research into this subject would require a more holistic dataset that contains all the values needed for an accurate regression model as well as to do comprehensive model checking on the assumptions for the Ordinal Logistic Regression model to ensure accuracy.  
